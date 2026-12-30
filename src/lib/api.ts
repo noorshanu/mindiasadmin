@@ -111,9 +111,25 @@ function unwrapBackendSuccess(raw: unknown): Record<string, unknown> {
 }
 
 function throwIfFailed(res: Response, raw: unknown): void {
-  if (res.ok) return;
-  const o = raw as { message?: string; error?: string };
-  throw new Error(o.message || o.error || `Request failed (${res.status})`);
+  const o = raw as { success?: boolean; message?: string; error?: string };
+  if (res.ok && o.success !== false) return;
+  const msg =
+    o.message ||
+    o.error ||
+    (!res.ok ? `Request failed (HTTP ${res.status})` : "Request failed");
+  throw new Error(msg);
+}
+
+function readWhitelistRows(flat: Record<string, unknown>): unknown[] {
+  if (Array.isArray(flat.data)) return flat.data;
+  if (Array.isArray(flat.items)) return flat.items;
+  const nested = flat.data;
+  if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+    const o = nested as Record<string, unknown>;
+    if (Array.isArray(o.rows)) return o.rows;
+    if (Array.isArray(o.items)) return o.items;
+  }
+  return [];
 }
 
 async function parseJsonResponse(res: Response): Promise<unknown> {
@@ -1956,7 +1972,7 @@ export async function fetchSubscriptionWhitelist(params?: {
   const flat = unwrapBackendSuccess(raw);
   return {
     success: true as const,
-    data: (Array.isArray(flat.data) ? flat.data : []) as SubscriptionWhitelistRow[],
+    data: readWhitelistRows(flat) as SubscriptionWhitelistRow[],
     pagination: (flat.pagination as PaginationMeta) ?? {
       page: 1,
       limit: 30,
@@ -1979,6 +1995,30 @@ export async function addSubscriptionWhitelist(body: {
   const raw = await parseJsonResponse(res);
   throwIfFailed(res, raw);
   return unwrapBackendSuccess(raw);
+}
+
+export type UserFreeAccessStatus = {
+  userId: string;
+  email: string;
+  whitelisted: boolean;
+  whitelistEntry: {
+    id: string;
+    email: string;
+    note: string;
+    userLinked: boolean;
+    createdAt: string;
+  } | null;
+};
+
+export async function fetchUserFreeAccess(userId: string) {
+  const res = await fetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/free-access`, {
+    headers: getHeaders(true),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  const flat = unwrapBackendSuccess(raw);
+  const data = (flat.data ?? flat) as UserFreeAccessStatus;
+  return { success: true as const, data };
 }
 
 export async function removeSubscriptionWhitelist(id: string) {

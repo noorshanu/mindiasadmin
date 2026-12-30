@@ -11,7 +11,11 @@ import {
   fetchUserActivityHistory,
   updateUser,
   unrestrictUserChat,
+  fetchUserFreeAccess,
+  addSubscriptionWhitelist,
+  removeSubscriptionWhitelist,
   type AdminUser,
+  type UserFreeAccessStatus,
   type AdminChatSession,
   type SupportMessage,
   type MoodLogRow,
@@ -36,19 +40,22 @@ export default function UserDetail() {
   const [editEmail, setEditEmail] = useState("");
   const [editUsername, setEditUsername] = useState("");
   const [editRole, setEditRole] = useState<"user" | "admin">("user");
+  const [freeAccess, setFreeAccess] = useState<UserFreeAccessStatus | null>(null);
+  const [freeAccessBusy, setFreeAccessBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
     setLoading(true);
     setError(null);
     try {
-      const [userRes, sessionsRes, supportRes, moodRes, journalRes, activityRes] = await Promise.all([
+      const [userRes, sessionsRes, supportRes, moodRes, journalRes, activityRes, freeRes] = await Promise.all([
         fetchUser(id),
         fetchUserSessions(id),
         fetchUserSupport(id),
         fetchUserMoodLogs(id, { limit: 200 }),
         fetchUserJournalEntries(id, { limit: 100 }),
         fetchUserActivityHistory(id, { limit: 120 }),
+        fetchUserFreeAccess(id).catch(() => null),
       ]);
       setUser(userRes.data);
       setEditEmail(userRes.data.email || "");
@@ -59,6 +66,7 @@ export default function UserDetail() {
       setMoodLogs(moodRes.data);
       setJournalEntries(journalRes.data);
       setActivityHistory(activityRes.data);
+      setFreeAccess(freeRes?.data ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load user");
     } finally {
@@ -97,6 +105,49 @@ export default function UserDetail() {
       setError(e instanceof Error ? e.message : "Update failed");
     } finally {
       setTogglingActive(false);
+    }
+  };
+
+  const refreshFreeAccess = async () => {
+    if (!id) return;
+    try {
+      const res = await fetchUserFreeAccess(id);
+      setFreeAccess(res.data);
+    } catch {
+      setFreeAccess(null);
+    }
+  };
+
+  const handleGiveFreeAccess = async () => {
+    if (!user?.email || freeAccessBusy) return;
+    setFreeAccessBusy(true);
+    setError(null);
+    try {
+      await addSubscriptionWhitelist({
+        email: user.email.trim().toLowerCase(),
+        userId: user._id,
+        note: "Free tester access from user profile",
+      });
+      await refreshFreeAccess();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add to free whitelist");
+    } finally {
+      setFreeAccessBusy(false);
+    }
+  };
+
+  const handleRevokeFreeAccess = async () => {
+    if (!freeAccess?.whitelistEntry || freeAccessBusy) return;
+    if (!window.confirm(`Remove free access for ${freeAccess.email}? They will need to buy plans.`)) return;
+    setFreeAccessBusy(true);
+    setError(null);
+    try {
+      await removeSubscriptionWhitelist(freeAccess.whitelistEntry.id);
+      await refreshFreeAccess();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove from whitelist");
+    } finally {
+      setFreeAccessBusy(false);
     }
   };
 
@@ -187,6 +238,46 @@ export default function UserDetail() {
             </p>
           </div>
         ) : null}
+
+        <div className="mb-6 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-5 dark:border-emerald-900 dark:bg-emerald-950/20">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Free tester access</h2>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            Whitelist = everything free, no payment. Remove = normal user must buy plans.
+          </p>
+          {!user.email ? (
+            <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">
+              This user has no email — add email in Profile below, then whitelist them.
+            </p>
+          ) : freeAccess?.whitelisted ? (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <span className="rounded-full bg-emerald-600 px-3 py-1 text-sm font-semibold text-white">
+                On free list — full access active
+              </span>
+              <button
+                type="button"
+                disabled={freeAccessBusy}
+                onClick={() => void handleRevokeFreeAccess()}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {freeAccessBusy ? "Updating…" : "Remove free access"}
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <span className="text-sm text-gray-700 dark:text-gray-300">
+                {user.email} — not on free list
+              </span>
+              <button
+                type="button"
+                disabled={freeAccessBusy}
+                onClick={() => void handleGiveFreeAccess()}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {freeAccessBusy ? "Saving…" : "Give free access now"}
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Full user info + editable fields */}
         <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">

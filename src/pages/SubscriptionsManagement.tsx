@@ -7,6 +7,7 @@ import Input from "../components/form/input/InputField";
 import Label from "../components/form/Label";
 import { AdminDialog } from "../components/ui/modal/AdminDialog";
 import {
+  API_BASE,
   addSubscriptionWhitelist,
   fetchAdminEntitlements,
   fetchAdminSubscriptionPayments,
@@ -71,11 +72,12 @@ export default function SubscriptionsManagement() {
   const [loading, setLoading] = useState(false);
   const [wlLoading, setWlLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [wlError, setWlError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   const [grantEmail, setGrantEmail] = useState(searchParams.get("email") || "");
   const [grantSku, setGrantSku] = useState("all_features_1m");
-  const [grantNote, setGrantNote] = useState("Testing / complimentary access");
+  const [grantNote, setGrantNote] = useState("Complimentary SKU (expires per package)");
   const [grantExpires, setGrantExpires] = useState("");
   const [grantSubmitting, setGrantSubmitting] = useState(false);
 
@@ -132,7 +134,7 @@ export default function SubscriptionsManagement() {
 
   const loadWhitelist = useCallback(async () => {
     setWlLoading(true);
-    setError(null);
+    setWlError(null);
     try {
       const res = await fetchSubscriptionWhitelist({
         page: wlPage,
@@ -142,7 +144,10 @@ export default function SubscriptionsManagement() {
       setWlRows(res.data);
       setWlTotalPages(res.pagination.totalPages || 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load whitelist");
+      const msg = e instanceof Error ? e.message : "Failed to load whitelist";
+      setWlError(
+        `${msg} — Confirm backend is deployed and admin API is ${API_BASE} (sidebar → Subscriptions).`,
+      );
       setWlRows([]);
     } finally {
       setWlLoading(false);
@@ -234,7 +239,10 @@ export default function SubscriptionsManagement() {
         note: grantNote.trim() || undefined,
         expiresAt: grantExpires.trim() ? new Date(grantExpires).toISOString() : undefined,
       });
-      setSuccess(typeof res.message === "string" ? res.message : "Subscription granted");
+      setSuccess(
+        (typeof res.message === "string" ? res.message : "SKU granted") +
+          " — See Entitlements tab (not the free whitelist list above).",
+      );
       setTab("entitlements");
       setEntPage(1);
       await loadEntitlements();
@@ -302,17 +310,29 @@ export default function SubscriptionsManagement() {
           </div>
         )}
 
-        <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-6 shadow-sm dark:border-brand-900 dark:bg-brand-950/20">
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          API: <span className="font-mono">{API_BASE}</span> — list &amp; free access live here, not under Entitlements.
+        </p>
+
+        <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/40 p-6 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/30">
           <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-            Free-access whitelist (recommended for testers)
+            1. Free forever — tester whitelist
           </h2>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Add an email here for <strong>unlimited everything</strong> (Platinum-level: all chat modes,
-            journal, positive psych, VR). No expiry, no SKU — manage in the Whitelist tab below.
+          <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
+            Use this for existing test users. <strong>Same email as app login.</strong> Platinum-level access
+            (all chat, journal, psych, VR). No payment. Remove = user pays like everyone else.
           </p>
+          <p className="mt-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            Not the same as &quot;Grant access&quot; below — that grants a time-limited package and shows under Entitlements.
+          </p>
+          {wlError && (
+            <div className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+              {wlError}
+            </div>
+          )}
           <form onSubmit={handleWhitelistAdd} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
-              <Label>Email</Label>
+              <Label>Login email (existing user)</Label>
               <Input
                 type="email"
                 value={wlEmail}
@@ -324,16 +344,44 @@ export default function SubscriptionsManagement() {
               <Label>Note</Label>
               <Input value={wlNote} onChange={(e) => setWlNote(e.target.value)} />
             </div>
-            <Button type="submit" disabled={wlSubmitting} className="bg-brand-600 text-white shrink-0">
-              {wlSubmitting ? "Adding…" : "Add to whitelist"}
+            <Button type="submit" disabled={wlSubmitting} className="bg-emerald-600 text-white shrink-0">
+              {wlSubmitting ? "Saving…" : "Give free access"}
             </Button>
           </form>
+
+          <div className="mt-6 border-t border-emerald-200 pt-4 dark:border-emerald-900">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                Whitelisted users ({wlRows.length})
+              </h3>
+              <div className="flex gap-2">
+                <Input
+                  value={wlSearch}
+                  onChange={(e) => setWlSearch(e.target.value)}
+                  placeholder="Search email…"
+                  className="max-w-xs"
+                />
+                <Button type="button" variant="outline" onClick={() => void loadWhitelist()}>
+                  Refresh list
+                </Button>
+              </div>
+            </div>
+            <WhitelistTable
+              loading={wlLoading}
+              rows={wlRows}
+              page={wlPage}
+              totalPages={wlTotalPages}
+              onPageChange={setWlPage}
+              onRemove={(row) => void handleWhitelistRemove(row)}
+              formatDt={formatDt}
+            />
+          </div>
         </div>
 
         <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white">Grant package by email (SKU)</h2>
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white">2. Grant paid package (SKU, may expire)</h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Optional — grant a specific paid SKU (expiry/credits). For permanent full access, use whitelist above.
+            Razorpay-style entitlement with expiry/credits. Listed under <strong>Entitlements</strong> tab — not the free whitelist.
           </p>
           <form onSubmit={handleGrant} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
@@ -737,4 +785,74 @@ function Pager({
 
 function LoadingState() {
   return <div className="p-8 text-center text-gray-500">Loading…</div>;
+}
+
+function WhitelistTable({
+  loading,
+  rows,
+  page,
+  totalPages,
+  onPageChange,
+  onRemove,
+  formatDt,
+}: {
+  loading: boolean;
+  rows: SubscriptionWhitelistRow[];
+  page: number;
+  totalPages: number;
+  onPageChange: (p: number) => void;
+  onRemove: (row: SubscriptionWhitelistRow) => void;
+  formatDt: (v: string | null | undefined) => string;
+}) {
+  if (loading) return <LoadingState />;
+  if (rows.length === 0) {
+    return (
+      <p className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900">
+        No one on the free list yet. Add a login email above — they should appear here immediately.
+      </p>
+    );
+  }
+  return (
+    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-gray-200 bg-gray-50 font-semibold text-gray-500 dark:border-gray-800 dark:bg-gray-800/50">
+            <tr>
+              <th className="px-4 py-3">Email</th>
+              <th className="px-4 py-3">Account</th>
+              <th className="px-4 py-3">Note</th>
+              <th className="px-4 py-3">Added</th>
+              <th className="px-4 py-3 text-right">Revoke free access</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+            {rows.map((row) => (
+              <tr key={row.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
+                <td className="px-4 py-3 font-medium">{row.email}</td>
+                <td className="px-4 py-3 text-xs">
+                  {row.userLinked ? (
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">Active now</span>
+                  ) : (
+                    <span className="text-amber-600 dark:text-amber-400">No matching user — fix email</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-gray-600">{row.note || "—"}</td>
+                <td className="px-4 py-3 text-xs">{formatDt(row.createdAt)}</td>
+                <td className="px-4 py-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => onRemove(row)}
+                    className="text-xs font-semibold text-red-600 hover:underline"
+                  >
+                    Remove (back to paid)
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager page={page} totalPages={totalPages} onChange={onPageChange} />
+    </div>
+  );
 }
