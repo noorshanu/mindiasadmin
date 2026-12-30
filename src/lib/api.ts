@@ -1808,6 +1808,204 @@ export type AuditLogRow = {
   createdAt: string;
 };
 
+// ——— Subscriptions ———————————————————————————————————————————————————————
+
+export type AdminEntitlementRow = {
+  id: string;
+  userId: string;
+  email: string;
+  username?: string;
+  fullName?: string;
+  sku: string;
+  status: string;
+  source: string;
+  startsAt?: string;
+  expiresAt?: string | null;
+  creditsTotal?: number | null;
+  creditsUsed?: number;
+  adminNote?: string;
+  razorpayPaymentId?: string | null;
+  createdAt?: string;
+};
+
+export type AdminSubscriptionPaymentRow = {
+  id: string;
+  email: string;
+  sku: string;
+  status: string;
+  amountPaise: number;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string | null;
+  entitlementId?: string | null;
+  createdAt: string;
+};
+
+export async function fetchAdminEntitlements(params?: {
+  page?: number;
+  limit?: number;
+  email?: string;
+  sku?: string;
+  status?: string;
+}) {
+  const sp = new URLSearchParams();
+  if (params?.page != null) sp.set("page", String(params.page));
+  if (params?.limit != null) sp.set("limit", String(params.limit));
+  if (params?.email) sp.set("email", params.email);
+  if (params?.sku) sp.set("sku", params.sku);
+  if (params?.status) sp.set("status", params.status);
+  const qs = sp.toString();
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions${qs ? `?${qs}` : ""}`, {
+    headers: getHeaders(true),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  const flat = unwrapBackendSuccess(raw);
+  return {
+    success: true as const,
+    data: (Array.isArray(flat.data) ? flat.data : []) as AdminEntitlementRow[],
+    pagination: (flat.pagination as PaginationMeta) ?? {
+      page: 1,
+      limit: 20,
+      total: 0,
+      totalPages: 0,
+    },
+  };
+}
+
+export async function fetchAdminSubscriptionPayments(params?: {
+  page?: number;
+  limit?: number;
+  email?: string;
+}) {
+  const sp = new URLSearchParams();
+  if (params?.page != null) sp.set("page", String(params.page));
+  if (params?.limit != null) sp.set("limit", String(params.limit));
+  if (params?.email) sp.set("email", params.email);
+  const qs = sp.toString();
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions/payments${qs ? `?${qs}` : ""}`, {
+    headers: getHeaders(true),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  const flat = unwrapBackendSuccess(raw);
+  return {
+    success: true as const,
+    data: (Array.isArray(flat.data) ? flat.data : []) as AdminSubscriptionPaymentRow[],
+    pagination: (flat.pagination as PaginationMeta) ?? {
+      page: 1,
+      limit: 20,
+      total: 0,
+      totalPages: 0,
+    },
+  };
+}
+
+export async function grantSubscriptionByEmail(body: {
+  email: string;
+  sku: string;
+  note?: string;
+  expiresAt?: string;
+}) {
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions/grant-by-email`, {
+    method: "POST",
+    headers: getHeaders(true),
+    body: JSON.stringify(body),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  return unwrapBackendSuccess(raw);
+}
+
+export async function revokeSubscription(entitlementId: string) {
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions/revoke`, {
+    method: "POST",
+    headers: getHeaders(true),
+    body: JSON.stringify({ entitlementId }),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  return unwrapBackendSuccess(raw);
+}
+
+export type SubscriptionWhitelistRow = {
+  id: string;
+  email: string;
+  userId?: string | null;
+  userLinked?: boolean;
+  note: string;
+  addedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function fetchSubscriptionWhitelist(params?: {
+  page?: number;
+  limit?: number;
+  search?: string;
+}) {
+  const sp = new URLSearchParams();
+  if (params?.page != null) sp.set("page", String(params.page));
+  if (params?.limit != null) sp.set("limit", String(params.limit));
+  if (params?.search?.trim()) sp.set("search", params.search.trim());
+  const qs = sp.toString();
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions/whitelist${qs ? `?${qs}` : ""}`, {
+    headers: getHeaders(true),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  const flat = unwrapBackendSuccess(raw);
+  return {
+    success: true as const,
+    data: (Array.isArray(flat.data) ? flat.data : []) as SubscriptionWhitelistRow[],
+    pagination: (flat.pagination as PaginationMeta) ?? {
+      page: 1,
+      limit: 30,
+      total: 0,
+      totalPages: 0,
+    },
+  };
+}
+
+export async function addSubscriptionWhitelist(body: {
+  email?: string;
+  userId?: string;
+  note?: string;
+}) {
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions/whitelist`, {
+    method: "POST",
+    headers: getHeaders(true),
+    body: JSON.stringify(body),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  return unwrapBackendSuccess(raw);
+}
+
+export async function removeSubscriptionWhitelist(id: string) {
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions/whitelist/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: getHeaders(true),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  return unwrapBackendSuccess(raw);
+}
+
+export async function refundSubscriptionPayment(body: {
+  paymentId: string;
+  note?: string;
+  amountPaise?: number;
+}) {
+  const res = await fetch(`${API_BASE}/api/admin/subscriptions/refund`, {
+    method: "POST",
+    headers: getHeaders(true),
+    body: JSON.stringify(body),
+  });
+  const raw = await parseJsonResponse(res);
+  throwIfFailed(res, raw);
+  return unwrapBackendSuccess(raw);
+}
+
 export async function fetchAuditLogs(params?: { page?: number; limit?: number; search?: string }) {
   const sp = new URLSearchParams();
   if (params?.page != null) sp.set("page", String(params.page));

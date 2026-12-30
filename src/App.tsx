@@ -20,6 +20,7 @@ import PushNotifications from "./pages/PushNotifications"
 import StoreManagement from "./pages/StoreManagement"
 import KnowledgeBaseManagement from "./pages/KnowledgeBaseManagement"
 import RewardsManagement from "./pages/RewardsManagement"
+import SubscriptionsManagement from "./pages/SubscriptionsManagement"
 import AnalyticsDashboard from "./pages/AnalyticsDashboard"
 import AuditLogs from "./pages/AuditLogs"
 import { ADMIN_SIGNUP_ENABLED } from "./lib/api"
@@ -78,6 +79,14 @@ export default function App() {
             element={
               <ProtectedRoute permission="manage_users">
                 <RewardsManagement />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/users/subscriptions"
+            element={
+              <ProtectedRoute permission="manage_users">
+                <SubscriptionsManagement />
               </ProtectedRoute>
             }
           />

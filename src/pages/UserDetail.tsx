@@ -220,6 +220,12 @@ export default function UserDetail() {
                 {togglingActive ? "Updating..." : isActive ? "Deactivate" : "Activate"}
               </button>
         <Link
+          to={`/users/subscriptions?userId=${encodeURIComponent(user._id)}${user.email ? `&email=${encodeURIComponent(user.email)}` : ""}`}
+          className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 hover:bg-brand-100 dark:bg-brand-900/20 dark:text-brand-300 dark:ring-brand-800"
+        >
+          Subscriptions & whitelist
+        </Link>
+        <Link
           to="/users"
           className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm bg-white text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700"
         >

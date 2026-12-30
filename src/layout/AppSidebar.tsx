@@ -6,6 +6,7 @@ import {
   BrainCircuit,
   Users,
   Award,
+  CreditCard,
   ShieldAlert,
   UserCog,
   FileText,
@@ -85,6 +86,12 @@ const navGroups: NavGroup[] = [
         icon: <Award className="size-5" />,
         name: "Rewards & Streaks",
         path: "/users/rewards",
+        permission: "manage_users",
+      },
+      {
+        icon: <CreditCard className="size-5" />,
+        name: "Subscriptions",
+        path: "/users/subscriptions",
         permission: "manage_users",
       },
       {
